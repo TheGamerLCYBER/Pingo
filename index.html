@@ -394,10 +394,13 @@ async function sendMessage() {
   try {
     let model = s.model || "mistral-small-latest";
     let res = await requestCompletion(s.apiKey, model, s, history);
-    if (res.status === 404) {
+    if ((res.status === 404 || res.status === 402) && model !== "mistral-small-latest") {
       const ids = await fetchModelIds(s.apiKey);
-      if (ids.length && !ids.includes(model)) {
-        model = ids.includes("mistral-small-latest") ? "mistral-small-latest" : ids[0];
+      const target = ids.length && ids.includes("mistral-small-latest")
+        ? "mistral-small-latest"
+        : (ids.length ? ids[0] : "mistral-small-latest");
+      if (target !== model) {
+        model = target;
         s.model = model;
         saveSettings(s);
         res = await requestCompletion(s.apiKey, model, s, history);
@@ -407,6 +410,8 @@ async function sendMessage() {
     if (!res.ok) {
       let msg = "Fehler " + res.status;
       if (res.status === 401) msg = "API-Schlüssel ist falsch. Prüfe ihn in den Einstellungen (⚙️).";
+      else if (res.status === 402) msg = "Dein Mistral-Konto hat für dieses Modell keinen aktiven Tarif. Aktiviere auf console.mistral.ai einen Plan (kostenlos möglich) oder wähle ein kleineres Modell (⚙️).";
+      else if (res.status === 403) msg = "Zugriff verweigert. Prüfe auf console.mistral.ai, ob dein Konto verifiziert ist (E-Mail/Telefon) und der Schlüssel aktiv ist.";
       else if (res.status === 404) msg = "Dieses Modell ist nicht verfügbar. Wähle in den Einstellungen (⚙️) ein anderes Modell.";
       else if (res.status === 429) msg = "Zu viele Anfragen. Warte kurz und versuche es erneut.";
       else if (res.status === 422 || res.status === 400) msg = "Anfrage ungültig. Wähle in den Einstellungen ein anderes Modell.";
