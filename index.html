@@ -243,7 +243,6 @@
     <label for="setupModel">Modell</label>
     <select id="setupModel">
       <option value="mistral-small-latest">Mistral Small (schnell & günstig)</option>
-      <option value="mistral-medium-latest">Mistral Medium (schlauer)</option>
       <option value="mistral-large-latest">Mistral Large (am schlausten)</option>
     </select>
     <button class="btn" id="setupSave">Los geht's!</button>
@@ -263,7 +262,6 @@
     <label for="setModel">Modell</label>
     <select id="setModel">
       <option value="mistral-small-latest">Mistral Small (schnell & günstig)</option>
-      <option value="mistral-medium-latest">Mistral Medium (schlauer)</option>
       <option value="mistral-large-latest">Mistral Large (am schlausten)</option>
     </select>
     <button class="btn" id="setSave">Speichern</button>
@@ -274,6 +272,7 @@
 
 <script>
 const API_URL = "https://api.mistral.ai/v1/chat/completions";
+const MODELS_URL = "https://api.mistral.ai/v1/models";
 const DEFAULT_PERSONA = "Du bist Agent, eine freundliche und hilfsbereite KI. Antworte klar, direkt und auf Deutsch, außer man schreibt dir in einer anderen Sprache. Du bist auf dem Handy des Nutzers zu Hause.";
 
 const $ = (id) => document.getElementById(id);
@@ -324,6 +323,55 @@ function typingIndicator() {
   return div;
 }
 
+async function fetchModelIds(apiKey) {
+  try {
+    const res = await fetch(MODELS_URL, {
+      headers: { "Authorization": "Bearer " + apiKey }
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data.data || [])
+      .filter(m => m.capabilities && m.capabilities.completion_chat)
+      .map(m => m.id)
+      .sort();
+  } catch { return []; }
+}
+
+async function loadModels(apiKey, selectEl) {
+  if (!apiKey) return;
+  const ids = await fetchModelIds(apiKey);
+  if (!ids.length) return;
+  const current = loadSettings().model;
+  selectEl.innerHTML = "";
+  ids.forEach(id => {
+    const opt = document.createElement("option");
+    opt.value = id;
+    opt.textContent = id;
+    selectEl.appendChild(opt);
+  });
+  selectEl.value = ids.includes(current) ? current
+    : ids.includes("mistral-small-latest") ? "mistral-small-latest" : ids[0];
+}
+
+function requestCompletion(apiKey, model, s, history) {
+  return fetch(API_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + apiKey
+    },
+    body: JSON.stringify({
+      model: model,
+      messages: [
+        { role: "system", content: s.persona || DEFAULT_PERSONA },
+        ...history.slice(-30)
+      ],
+      max_tokens: 2048,
+      temperature: 0.7
+    })
+  });
+}
+
 async function sendMessage() {
   const input = $("input");
   const text = input.value.trim();
@@ -344,28 +392,24 @@ async function sendMessage() {
   const indicator = typingIndicator();
 
   try {
-    const res = await fetch(API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + s.apiKey
-      },
-      body: JSON.stringify({
-        model: s.model || "mistral-small-latest",
-        messages: [
-          { role: "system", content: s.persona || DEFAULT_PERSONA },
-          ...history.slice(-30)
-        ],
-        max_tokens: 2048,
-        temperature: 0.7
-      })
-    });
+    let model = s.model || "mistral-small-latest";
+    let res = await requestCompletion(s.apiKey, model, s, history);
+    if (res.status === 404) {
+      const ids = await fetchModelIds(s.apiKey);
+      if (ids.length && !ids.includes(model)) {
+        model = ids.includes("mistral-small-latest") ? "mistral-small-latest" : ids[0];
+        s.model = model;
+        saveSettings(s);
+        res = await requestCompletion(s.apiKey, model, s, history);
+      }
+    }
 
     if (!res.ok) {
       let msg = "Fehler " + res.status;
       if (res.status === 401) msg = "API-Schlüssel ist falsch. Prüfe ihn in den Einstellungen (⚙️).";
+      else if (res.status === 404) msg = "Dieses Modell ist nicht verfügbar. Wähle in den Einstellungen (⚙️) ein anderes Modell.";
       else if (res.status === 429) msg = "Zu viele Anfragen. Warte kurz und versuche es erneut.";
-      else if (res.status === 422 || res.status === 400) msg = "Modell oder Anfrage ungültig. Wähle in den Einstellungen ein anderes Modell.";
+      else if (res.status === 422 || res.status === 400) msg = "Anfrage ungültig. Wähle in den Einstellungen ein anderes Modell.";
       throw new Error(msg);
     }
 
@@ -405,9 +449,12 @@ function openSettings() {
   $("setPersona").value = s.persona || DEFAULT_PERSONA;
   $("setModel").value = s.model || "mistral-small-latest";
   $("settingsOverlay").classList.remove("hidden");
+  loadModels(s.apiKey, $("setModel"));
 }
 
 $("settingsBtn").addEventListener("click", openSettings);
+$("setupKey").addEventListener("change", () => loadModels($("setupKey").value.trim(), $("setupModel")));
+$("setKey").addEventListener("change", () => loadModels($("setKey").value.trim(), $("setModel")));
 $("setClose").addEventListener("click", () => $("settingsOverlay").classList.add("hidden"));
 $("setSave").addEventListener("click", () => {
   const s = loadSettings();
