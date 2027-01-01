@@ -16,3 +16,6 @@ Eine einfache Web-App (wie PocketPal): eigener Chatbot mit der Mistral-API, dire
 - API-Schlüssel bleibt ausschließlich lokal im Browser
 - Modellwahl: Mistral Small / Medium / Large
 - Dunkles, mobil-optimiertes Design
+
+Kurznotiz:
+Wir haben mehr unter/Icotropics (c.a 3GB Web) [UPLOAD AUSSTEHEND]
