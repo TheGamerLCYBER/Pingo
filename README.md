@@ -19,3 +19,6 @@ Eine einfache Web-App (wie PocketPal): eigener Chatbot mit der Mistral-API, dire
 
 Kurznotiz:
 Wir haben mehr unter/Icotropics (c.a 3GB Web) [UPLOAD AUSSTEHEND]
+
+Neuestes Uodate: 1.1.2027 PRE RELESE
+Immer jeden Monat Updates.
